@@ -1608,7 +1608,17 @@ class _WebsiteSummaryCardState extends State<_WebsiteSummaryCard> {
                   ),
                   onPressed: () async {
                     final target = webUrl.isNotEmpty ? webUrl : tinyUrl;
-                    final uri = Uri.parse(target);
+                    final parsed = Uri.parse(target);
+                    final uri = parsed.host.contains('github.io')
+                        ? parsed.replace(
+                            queryParameters: {
+                              ...parsed.queryParameters,
+                              'v': DateTime.now()
+                                  .millisecondsSinceEpoch
+                                  .toString(),
+                            },
+                          )
+                        : parsed;
                     try {
                       final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
                       if (!launched && context.mounted) {

@@ -46,13 +46,22 @@ async function fetchTournamentData(isManual = false) {
   if (refreshText) refreshText.textContent = 'UPDATING...';
 
   try {
-    // Try live API first, fallback to static JSON
+    // Try live API first on custom hosts, or fetch fresh JSON with CDN/browser cache buster
     let response;
-    try {
-      response = await fetch('/api/publication', { cache: 'no-store' });
-      if (!response.ok) throw new Error('API not available');
-    } catch (_) {
-      response = await fetch('tournament_data.json', { cache: 'no-store' });
+    const isGitHubPages = typeof window !== 'undefined' &&
+      window.location &&
+      /github\.io/i.test(window.location.hostname || '');
+    const cacheBusterUrl = `tournament_data.json?_=${Date.now()}`;
+
+    if (isGitHubPages) {
+      response = await fetch(cacheBusterUrl, { cache: 'no-store' });
+    } else {
+      try {
+        response = await fetch('/api/publication', { cache: 'no-store' });
+        if (!response.ok) throw new Error('API not available');
+      } catch (_) {
+        response = await fetch(cacheBusterUrl, { cache: 'no-store' });
+      }
     }
 
     if (!response.ok) throw new Error('Failed to load tournament data');
