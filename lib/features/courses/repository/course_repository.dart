@@ -6,8 +6,9 @@ import '../models/course_models.dart';
 class CourseRepository {
   final AppDatabase _db;
   final Uuid _uuid = const Uuid();
+  void Function()? onDataChanged;
 
-  CourseRepository(this._db);
+  CourseRepository(this._db, {this.onDataChanged});
 
   Stream<List<Course>> watchAllCourses() {
     return (_db.select(_db.courses)
@@ -138,6 +139,7 @@ class CourseRepository {
       }
     });
 
+    onDataChanged?.call();
     return courseId;
   }
 
@@ -220,6 +222,7 @@ class CourseRepository {
         }
       }
     });
+    onDataChanged?.call();
   }
 
   Future<void> deleteCourse(String courseId) async {
@@ -233,6 +236,7 @@ class CourseRepository {
       await (_db.delete(_db.courseHoles)..where((t) => t.courseId.equals(courseId))).go();
       await (_db.delete(_db.courses)..where((t) => t.id.equals(courseId))).go();
     });
+    onDataChanged?.call();
   }
 
   Future<void> seedArcadiaBluffsTemplates() async {

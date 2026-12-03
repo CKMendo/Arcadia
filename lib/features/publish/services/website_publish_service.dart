@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import '../../../database/app_database.dart';
+import '../../courses/models/course_models.dart';
 import '../../courses/models/scheduled_round.dart';
 import '../../courses/repository/course_repository.dart';
 import '../../courses/repository/trip_schedule_repository.dart';
@@ -39,6 +40,13 @@ class WebsitePublishService {
     try {
       final tournament = await tournamentRepo.getActiveTournament();
       final courses = await courseRepo.getAllCourses();
+      final courseDetails = <CourseDetails>[];
+      for (final c in courses) {
+        final details = await courseRepo.getCourseDetails(c.id);
+        if (details != null) {
+          courseDetails.add(details);
+        }
+      }
       final players = await playerRepo.getAllPlayers();
       final savedRounds = await roundRepo.getAllSavedRounds();
 
@@ -53,9 +61,10 @@ class WebsitePublishService {
       final scheduleRepo = TripScheduleRepository();
       final schedule = await scheduleRepo.getSchedule();
 
-      final payload = _buildTournamentPayload(
+      final payload = buildTournamentPayload(
         tournament: tournament,
         courses: courses,
+        courseDetails: courseDetails,
         players: players,
         sessions: sessions,
         schedule: schedule,
@@ -287,9 +296,11 @@ class WebsitePublishService {
     }
   }
 
-  static Map<String, dynamic> _buildTournamentPayload({
+  @visibleForTesting
+  static Map<String, dynamic> buildTournamentPayload({
     required Tournament? tournament,
     required List<Course> courses,
+    List<CourseDetails> courseDetails = const [],
     required List<Player> players,
     required List<ActiveRoundSession> sessions,
     required List<ScheduledRound> schedule,
@@ -621,8 +632,13 @@ class WebsitePublishService {
       }
     }
 
+    final detailsByCourseId = <String, CourseDetails>{
+      for (final d in courseDetails) d.course.id: d,
+    };
+
     final courseList = courses.isNotEmpty
         ? courses.map((c) {
+            final details = detailsByCourseId[c.id];
             final lower = c.name.toLowerCase();
             final isShort = c.holeCount != 18 ||
                 lower.contains('bootlegger') ||
@@ -630,40 +646,120 @@ class WebsitePublishService {
                 lower.contains('threetops') ||
                 lower.contains('short') ||
                 lower.contains('par 3');
-            final hCount = isShort && c.holeCount == 18
+
+            final holes = List<CourseHole>.from(
+              details?.holes ?? const <CourseHole>[],
+            )..sort((a, b) => a.holeNumber.compareTo(b.holeNumber));
+
+            final rawHoleCount = holes.isNotEmpty ? holes.length : c.holeCount;
+            final hCount = isShort && rawHoleCount == 18
                 ? (lower.contains('bootlegger')
                     ? 10
                     : (lower.contains('dozen')
                         ? 12
-                        : (lower.contains('threetops') ? 9 : c.holeCount)))
-                : c.holeCount;
+                        : (lower.contains('threetops') ? 9 : rawHoleCount)))
+                : rawHoleCount;
+
+            // Sort tee boxes longest-to-shortest so index 0 is always "the tips".
+            final sortedTees = List<TeeBoxWithYardages>.from(
+              details?.teeBoxes ?? const <TeeBoxWithYardages>[],
+            )..sort((a, b) {
+                final ydsCmp = b.totalYardage.compareTo(a.totalYardage);
+                if (ydsCmp != 0) return ydsCmp;
+                final ratingCmp =
+                    b.teeBox.courseRating.compareTo(a.teeBox.courseRating);
+                if (ratingCmp != 0) return ratingCmp;
+                return b.teeBox.slopeRating.compareTo(a.teeBox.slopeRating);
+              });
+
+            final tipsTee = sortedTees.isNotEmpty ? sortedTees.first : null;
+
+            final totalPar = holes.isNotEmpty
+                ? holes.fold<int>(0, (sum, h) => sum + h.par)
+                : (isShort
+                    ? (hCount == 10
+                        ? 30
+                        : (hCount == 12 ? 40 : (hCount == 9 ? 27 : 36)))
+                    : 72);
+
+            final double rating =
+                (tipsTee != null && tipsTee.teeBox.courseRating > 0)
+                    ? tipsTee.teeBox.courseRating
+                    : (isShort
+                        ? (hCount == 10 ? 27.0 : (hCount == 12 ? 45.0 : 35.0))
+                        : 73.5);
+
+            final int slope = (tipsTee != null && tipsTee.teeBox.slopeRating > 0)
+                ? tipsTee.teeBox.slopeRating
+                : (isShort ? 90 : 137);
+
+            final int yardage = (tipsTee != null && tipsTee.totalYardage > 0)
+                ? tipsTee.totalYardage
+                : (isShort
+                    ? (hCount == 10 ? 1065 : (hCount == 12 ? 2600 : 2000))
+                    : 6800);
+
             return {
               'id': c.id,
               'name': c.name,
-              'par': isShort ? (hCount == 10 ? 30 : (hCount == 12 ? 40 : (hCount == 9 ? 27 : 36))) : 72,
-              'rating': isShort ? (hCount == 10 ? 27.0 : (hCount == 12 ? 45.0 : 35.0)) : 73.5,
-              'slope': isShort ? 90 : 137,
-              'yardage': isShort ? (hCount == 10 ? 1065 : (hCount == 12 ? 2600 : 2000)) : 6800,
+              'city': c.city,
+              'state': c.state,
+              'par': totalPar,
+              'rating': rating,
+              'slope': slope,
+              'yardage': yardage,
+              'tipsTeeName': tipsTee?.teeBox.name ?? '',
               'holeCount': hCount,
               'isShortCourse': isShort,
+              'holes': holes
+                  .map((h) => {
+                        'holeNumber': h.holeNumber,
+                        'par': h.par,
+                        'strokeIndex': h.strokeIndex,
+                      })
+                  .toList(),
+              'teeBoxes': sortedTees
+                  .map((t) => {
+                        'id': t.teeBox.id,
+                        'name': t.teeBox.name,
+                        'colorHex': t.teeBox.colorHex ?? '',
+                        'courseRating': t.teeBox.courseRating,
+                        'slopeRating': t.teeBox.slopeRating,
+                        'totalYardage': t.totalYardage,
+                        'holeYardages': {
+                          for (final entry in t.holeYardages.entries)
+                            entry.key.toString(): entry.value,
+                        },
+                      })
+                  .toList(),
             };
           }).toList()
         : [
             {
               'id': 'arcadia_bluffs',
               'name': 'Arcadia Bluffs (The Bluffs)',
+              'city': 'Arcadia',
+              'state': 'MI',
               'par': 72,
-              'rating': 73.5,
-              'slope': 137,
-              'yardage': 6800,
+              'rating': 75.4,
+              'slope': 147,
+              'yardage': 7300,
+              'tipsTeeName': 'Black',
+              'holeCount': 18,
+              'isShortCourse': false,
             },
             {
               'id': 'the_south_course',
               'name': 'The South Course',
+              'city': 'Arcadia',
+              'state': 'MI',
               'par': 72,
-              'rating': 72.8,
-              'slope': 134,
-              'yardage': 6750,
+              'rating': 75.9,
+              'slope': 141,
+              'yardage': 7412,
+              'tipsTeeName': 'Black',
+              'holeCount': 18,
+              'isShortCourse': false,
             },
           ];
 

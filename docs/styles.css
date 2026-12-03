@@ -1794,6 +1794,290 @@ body {
   color: #f3e8ff;
 }
 
+.course-card.is-clickable {
+  cursor: pointer;
+}
+
+.course-meta-sub {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--cyan);
+  margin-bottom: 8px;
+}
+
+.course-card-cta {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--gold-light);
+}
+
+.course-card-cta.short-cta {
+  color: #e9d5ff;
+}
+
+/* COURSE SCORECARD DETAIL VIEW */
+.course-detail-view {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.scorecard-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.scorecard-bottom-bar {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 4px;
+}
+
+.course-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  background: linear-gradient(135deg, #d5ae5b 0%, #b8913e 100%);
+  color: #051109;
+  border: 1px solid #ffd778;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(213, 174, 91, 0.35);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.course-back-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.course-location-pill {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  padding: 6px 14px;
+}
+
+.course-detail-hero {
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 20px;
+}
+
+.course-detail-hero.is-short-course {
+  background: linear-gradient(145deg, #1c0e2e, #11071e);
+  border: 2px solid var(--purple-primary);
+}
+
+.course-detail-title {
+  font-size: clamp(1.35rem, 3.8vw, 1.85rem);
+  font-weight: 900;
+  color: #fff;
+  margin-bottom: 4px;
+}
+
+.course-tips-caption {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.scorecard-panel,
+.scorecard-tees-card,
+.scorecard-empty-card {
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+
+.scorecard-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.scorecard-panel-header h3 {
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: #fff;
+  margin: 0;
+}
+
+.scorecard-panel-header span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--gold-light);
+}
+
+.course-scorecard-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.course-scorecard-table {
+  margin: 0;
+  min-width: 560px;
+  font-size: 0.8rem;
+}
+
+.course-scorecard-table th.scorecard-label-col,
+.course-scorecard-table td.scorecard-label-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #0d231a;
+  text-align: left;
+  white-space: nowrap;
+  padding-left: 10px;
+  padding-right: 12px;
+  min-width: 112px;
+  box-shadow: 3px 0 6px rgba(0, 0, 0, 0.35);
+}
+
+.course-scorecard-table th.scorecard-label-col {
+  background: #091d14;
+}
+
+.scorecard-tips-row td {
+  background: rgba(213, 174, 91, 0.08);
+}
+
+.scorecard-tips-row td.scorecard-label-col {
+  background: #172719;
+}
+
+.scorecard-par-row td {
+  background: rgba(77, 208, 225, 0.1);
+  color: #e0f7fa;
+}
+
+.scorecard-par-row td.scorecard-label-col {
+  background: #0d2a2b;
+  color: var(--cyan);
+}
+
+.scorecard-hcp-row td {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.scorecard-sum-col {
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+}
+
+.scorecard-total-col {
+  background: rgba(213, 174, 91, 0.14);
+  color: var(--gold-light);
+}
+
+.tee-swatch-inline,
+.tee-swatch-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.tee-swatch-inline {
+  margin-right: 6px;
+}
+
+.tips-pill {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  background: rgba(213, 174, 91, 0.25);
+  color: var(--gold-light);
+  border: 1px solid rgba(213, 174, 91, 0.6);
+  vertical-align: middle;
+}
+
+.scorecard-tees-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scorecard-tee-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-sm);
+}
+
+.scorecard-tee-row.is-tips {
+  border-color: rgba(213, 174, 91, 0.55);
+  background: rgba(213, 174, 91, 0.08);
+}
+
+.scorecard-tee-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.scorecard-tee-name {
+  font-weight: 800;
+  color: #fff;
+  font-size: 0.9rem;
+}
+
+.scorecard-tee-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.scorecard-tee-yds {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.scorecard-tee-rs {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(77, 208, 225, 0.12);
+  border: 1px solid rgba(77, 208, 225, 0.35);
+  color: var(--cyan);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
 /* ============================================================
    TOURNAMENT RULES & SCORING METHOD STYLES
    ============================================================ */

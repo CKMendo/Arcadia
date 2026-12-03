@@ -53,6 +53,15 @@ void main() async {
     );
   };
 
+  courseRepository.onDataChanged = () {
+    WebsitePublishService.publishTournament(
+      tournamentRepo: tournamentRepository,
+      courseRepo: courseRepository,
+      playerRepo: playerRepository,
+      roundRepo: roundRepository,
+    );
+  };
+
   // Initial push to ensure website has latest data
   WebsitePublishService.publishTournament(
     tournamentRepo: tournamentRepository,

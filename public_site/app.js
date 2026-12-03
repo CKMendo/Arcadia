@@ -115,6 +115,9 @@ function setupTabs() {
   tabButtons.forEach(btn => {
     btn.addEventListener('click', () => {
       const tab = btn.getAttribute('data-tab');
+      if (tab === 'courses') {
+        selectedCourseId = null;
+      }
       window.location.hash = tab;
       activateTab(tab);
     });
@@ -669,18 +672,363 @@ function renderPairingsTab(container) {
 // COURSES TAB
 // -------------------------------------------------------------
 let courseFilter = 'all';
+let selectedCourseId = null;
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getTeeTotalYardage(tee) {
+  if (!tee) return 0;
+  if (Number(tee.totalYardage) > 0) return Number(tee.totalYardage);
+  if (tee.holeYardages && typeof tee.holeYardages === 'object') {
+    return Object.values(tee.holeYardages).reduce((sum, v) => sum + (Number(v) || 0), 0);
+  }
+  return 0;
+}
+
+function getSortedTeeBoxes(course) {
+  const tees = Array.isArray(course && course.teeBoxes) ? [...course.teeBoxes] : [];
+  tees.sort((a, b) => {
+    const ydsA = getTeeTotalYardage(a);
+    const ydsB = getTeeTotalYardage(b);
+    if (ydsB !== ydsA) return ydsB - ydsA;
+    const rA = Number(a.courseRating || 0);
+    const rB = Number(b.courseRating || 0);
+    if (rB !== rA) return rB - rA;
+    return Number(b.slopeRating || 0) - Number(a.slopeRating || 0);
+  });
+  return tees;
+}
+
+function getCourseSummaryStats(c) {
+  const isShort = c.isShortCourse === true ||
+    (c.holeCount && c.holeCount !== 18) ||
+    /bootlegger|dozen|threetops|short/i.test(c.name || '');
+
+  const holesList = Array.isArray(c.holes)
+    ? [...c.holes].sort((a, b) => Number(a.holeNumber) - Number(b.holeNumber))
+    : [];
+
+  const holes = holesList.length > 0
+    ? holesList.length
+    : (c.holeCount || (isShort ? (/dozen/i.test(c.name) ? 12 : 10) : 18));
+
+  const par = holesList.length > 0
+    ? holesList.reduce((sum, h) => sum + (Number(h.par) || 0), 0)
+    : (Number(c.par) > 0 ? Number(c.par) : null);
+
+  const sortedTees = getSortedTeeBoxes(c);
+  const tipsTee = sortedTees.length > 0 ? sortedTees[0] : null;
+  const tipsYards = tipsTee ? getTeeTotalYardage(tipsTee) : (Number(c.yardage) > 0 ? Number(c.yardage) : 0);
+  const tipsRating = (tipsTee && Number(tipsTee.courseRating) > 0)
+    ? Number(tipsTee.courseRating)
+    : (Number(c.rating) > 0 ? Number(c.rating) : 0);
+  const tipsSlope = (tipsTee && Number(tipsTee.slopeRating) > 0)
+    ? Number(tipsTee.slopeRating)
+    : (Number(c.slope) > 0 ? Number(c.slope) : 0);
+  const tipsTeeName = (tipsTee && tipsTee.name) || c.tipsTeeName || '';
+
+  return {
+    isShort,
+    holesList,
+    holes,
+    par,
+    sortedTees,
+    tipsTee,
+    tipsTeeName,
+    tipsYards,
+    tipsRating,
+    tipsSlope,
+  };
+}
+
+function getTeeSwatchColor(name, colorHex) {
+  if (colorHex && /^#[0-9a-f]{3,8}$/i.test(colorHex.trim())) {
+    return colorHex.trim();
+  }
+  const lower = (name || '').toLowerCase();
+  if (lower.includes('black') || lower.includes('champ') || lower.includes('back') || lower.includes('dunes')) return '#1e293b';
+  if (lower.includes('blue') || lower.includes('forest') || lower.includes('middle')) return '#2563eb';
+  if (lower.includes('white') || lower.includes('lake')) return '#e2e8f0';
+  if (lower.includes('gold') || lower.includes('yellow')) return '#eab308';
+  if (lower.includes('red') || lower.includes('forward')) return '#ef4444';
+  if (lower.includes('green') || lower.includes('standard') || lower.includes('regular')) return '#10b981';
+  if (lower.includes('purple')) return '#a855f7';
+  if (lower.includes('brown')) return '#92400e';
+  return '#14b8a6';
+}
 
 function setCourseFilter(filter) {
   courseFilter = filter;
+  selectedCourseId = null;
   const container = document.getElementById('tabContent');
   if (container && currentTab === 'courses') {
     renderCoursesTab(container);
   }
 }
 
+function openCourseScorecard(encodedCourseId) {
+  selectedCourseId = decodeURIComponent(encodedCourseId);
+  const container = document.getElementById('tabContent');
+  if (container && currentTab === 'courses') {
+    renderCoursesTab(container);
+    container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function closeCourseScorecard() {
+  selectedCourseId = null;
+  const container = document.getElementById('tabContent');
+  if (container && currentTab === 'courses') {
+    renderCoursesTab(container);
+    container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function renderCourseScorecardView(container, c) {
+  const stats = getCourseSummaryStats(c);
+  const {
+    isShort,
+    holesList,
+    holes,
+    par,
+    sortedTees,
+    tipsTeeName,
+    tipsYards,
+    tipsRating,
+    tipsSlope,
+  } = stats;
+
+  const locationStr = [c.city, c.state].filter(Boolean).join(', ');
+  const yardageLabel = tipsYards > 0 ? `${tipsYards.toLocaleString()} yds` : '—';
+  const ratingSlopeLabel = (tipsRating > 0 && tipsSlope > 0)
+    ? `${tipsRating.toFixed(1)} / ${tipsSlope}`
+    : '—';
+
+  const buildSectionTable = (sectionHoles, summaryLabel, includeGrandTotal, allHolesForTotal) => {
+    const sectionPar = sectionHoles.reduce((s, h) => s + (Number(h.par) || 0), 0);
+    const totalParAll = allHolesForTotal.reduce((s, h) => s + (Number(h.par) || 0), 0);
+
+    const teeRowsHtml = sortedTees.map((tee, idx) => {
+      const swatch = getTeeSwatchColor(tee.name, tee.colorHex);
+      const isTips = idx === 0;
+      const holeYardageMap = tee.holeYardages || {};
+      let sectionYds = 0;
+      let hasAnyHoleYds = false;
+
+      const cellsHtml = sectionHoles.map(h => {
+        const y = Number(holeYardageMap[String(h.holeNumber)] ?? holeYardageMap[h.holeNumber] ?? 0);
+        if (y > 0) {
+          sectionYds += y;
+          hasAnyHoleYds = true;
+          return `<td>${y}</td>`;
+        }
+        return `<td style="color: var(--text-muted);">—</td>`;
+      }).join('');
+
+      let totalYdsAll = 0;
+      let hasAllHoleYds = false;
+      allHolesForTotal.forEach(h => {
+        const y = Number(holeYardageMap[String(h.holeNumber)] ?? holeYardageMap[h.holeNumber] ?? 0);
+        if (y > 0) {
+          totalYdsAll += y;
+          hasAllHoleYds = true;
+        }
+      });
+      const teeTotalDisplay = (Number(tee.totalYardage) > 0 ? Number(tee.totalYardage) : (hasAllHoleYds ? totalYdsAll : 0));
+
+      return `
+        <tr class="${isTips ? 'scorecard-tips-row' : ''}">
+          <td class="scorecard-label-col">
+            <span class="tee-swatch-inline" style="background:${swatch};"></span>
+            <strong>${escapeHtml(tee.name)}</strong>
+            ${isTips ? '<span class="tips-pill">TIPS</span>' : ''}
+          </td>
+          ${cellsHtml}
+          <td class="scorecard-sum-col"><strong>${hasAnyHoleYds ? sectionYds.toLocaleString() : '—'}</strong></td>
+          ${includeGrandTotal ? `<td class="scorecard-total-col"><strong>${teeTotalDisplay > 0 ? teeTotalDisplay.toLocaleString() : '—'}</strong></td>` : ''}
+        </tr>
+      `;
+    }).join('');
+
+    const parCells = sectionHoles.map(h => `<td>${h.par}</td>`).join('');
+    const hcpCells = sectionHoles.map(h => `<td>${h.strokeIndex || '—'}</td>`).join('');
+
+    return `
+      <div class="course-scorecard-table-wrap">
+        <table class="scorecard-mini-table course-scorecard-table">
+          <thead>
+            <tr>
+              <th class="scorecard-label-col">HOLE</th>
+              ${sectionHoles.map(h => `<th>${h.holeNumber}</th>`).join('')}
+              <th class="scorecard-sum-col">${summaryLabel}</th>
+              ${includeGrandTotal ? '<th class="scorecard-total-col">TOT</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>
+            ${teeRowsHtml}
+            <tr class="scorecard-par-row">
+              <td class="scorecard-label-col"><strong>PAR</strong></td>
+              ${parCells}
+              <td class="scorecard-sum-col"><strong>${sectionPar}</strong></td>
+              ${includeGrandTotal ? `<td class="scorecard-total-col"><strong>${totalParAll}</strong></td>` : ''}
+            </tr>
+            <tr class="scorecard-hcp-row">
+              <td class="scorecard-label-col"><strong>HCP</strong></td>
+              ${hcpCells}
+              <td class="scorecard-sum-col">—</td>
+              ${includeGrandTotal ? '<td class="scorecard-total-col">—</td>' : ''}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  };
+
+  let scorecardContentHtml = '';
+  if (holesList.length > 0) {
+    if (holesList.length === 18) {
+      const front9 = holesList.slice(0, 9);
+      const back9 = holesList.slice(9, 18);
+      scorecardContentHtml = `
+        <div class="scorecard-panel">
+          <div class="scorecard-panel-header">
+            <h3>Front 9</h3>
+            <span>Par ${front9.reduce((s, h) => s + (Number(h.par) || 0), 0)}</span>
+          </div>
+          ${buildSectionTable(front9, 'OUT', false, holesList)}
+        </div>
+        <div class="scorecard-panel">
+          <div class="scorecard-panel-header">
+            <h3>Back 9</h3>
+            <span>Par ${back9.reduce((s, h) => s + (Number(h.par) || 0), 0)} &bull; Total Par ${par ?? 72}</span>
+          </div>
+          ${buildSectionTable(back9, 'IN', true, holesList)}
+        </div>
+      `;
+    } else {
+      scorecardContentHtml = `
+        <div class="scorecard-panel">
+          <div class="scorecard-panel-header">
+            <h3>Official ${holes}-Hole Scorecard</h3>
+            <span>Total Par ${par ?? '—'}</span>
+          </div>
+          ${buildSectionTable(holesList, 'TOT', false, holesList)}
+        </div>
+      `;
+    }
+  } else {
+    scorecardContentHtml = `
+      <div class="scorecard-empty-card">
+        <p>Hole-by-hole pars and tee yardages have not been synced for this course yet.</p>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 6px;">
+          Open the Arcadia app and publish updated tournament data to include full scorecard hole details.
+        </p>
+      </div>
+    `;
+  }
+
+  const teesSummaryHtml = sortedTees.length > 0
+    ? `
+      <div class="scorecard-tees-card">
+        <div class="scorecard-panel-header">
+          <h3>Tee Boxes (${sortedTees.length})</h3>
+          <span>Longest Tees ("Tips") Listed First</span>
+        </div>
+        <div class="scorecard-tees-list">
+          ${sortedTees.map((tee, idx) => {
+            const swatch = getTeeSwatchColor(tee.name, tee.colorHex);
+            const yds = getTeeTotalYardage(tee);
+            const rs = (Number(tee.courseRating) > 0 && Number(tee.slopeRating) > 0)
+              ? `${Number(tee.courseRating).toFixed(1)} / ${tee.slopeRating}`
+              : '—';
+            return `
+              <div class="scorecard-tee-row ${idx === 0 ? 'is-tips' : ''}">
+                <div class="scorecard-tee-left">
+                  <span class="tee-swatch-dot" style="background:${swatch};"></span>
+                  <span class="scorecard-tee-name">${escapeHtml(tee.name)}</span>
+                  ${idx === 0 ? '<span class="tips-pill">THE TIPS</span>' : ''}
+                </div>
+                <div class="scorecard-tee-right">
+                  <span class="scorecard-tee-yds">${yds > 0 ? `${yds.toLocaleString()} yds` : '—'}</span>
+                  <span class="scorecard-tee-rs">${rs}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `
+    : '';
+
+  container.innerHTML = `
+    <div class="course-detail-view">
+      <div class="scorecard-top-bar">
+        <button type="button" class="course-back-btn" onclick="closeCourseScorecard()">
+          <span>&larr;</span>
+          <span>BACK</span>
+        </button>
+        ${locationStr ? `<span class="course-location-pill">📍 ${escapeHtml(locationStr)}</span>` : ''}
+      </div>
+
+      <div class="course-detail-hero ${isShort ? 'is-short-course' : ''}">
+        <div class="course-badge ${isShort ? 'badge-short' : 'badge-reg'}">
+          ${isShort ? `⛳ SHORT COURSE (${holes} HOLES) &bull; BIRDIE POT ONLY` : `🏆 REGULATION (${holes} HOLES) &bull; CHAMPIONSHIP`}
+        </div>
+        <h2 class="course-detail-title">${escapeHtml(c.name)}</h2>
+        ${tipsTeeName ? `<p class="course-tips-caption">Summary stats shown from the longest tee box (<strong>${escapeHtml(tipsTeeName)}</strong> tees)</p>` : ''}
+
+        <div class="course-stats-grid" style="margin-top: 14px; margin-bottom: 0;">
+          <div class="course-stat-item">
+            <span class="course-stat-label">Holes</span>
+            <span class="course-stat-val" ${isShort ? 'style="color:#c084fc;"' : ''}>${holes}H</span>
+          </div>
+          <div class="course-stat-item">
+            <span class="course-stat-label">Par</span>
+            <span class="course-stat-val" ${isShort ? 'style="color:#c084fc;"' : ''}>${par !== null ? par : '—'}</span>
+          </div>
+          <div class="course-stat-item">
+            <span class="course-stat-label">Yardage</span>
+            <span class="course-stat-val" style="font-size: 0.95rem;">${yardageLabel}</span>
+          </div>
+          <div class="course-stat-item">
+            <span class="course-stat-label">Rating/Slope</span>
+            <span class="course-stat-val" style="font-size: 0.9rem;">${ratingSlopeLabel}</span>
+          </div>
+        </div>
+      </div>
+
+      ${scorecardContentHtml}
+      ${teesSummaryHtml}
+
+      <div class="scorecard-bottom-bar">
+        <button type="button" class="course-back-btn" onclick="closeCourseScorecard()">
+          <span>&larr;</span>
+          <span>BACK TO COURSES</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 function renderCoursesTab(container) {
   if (!tournamentData) return;
   const courses = (tournamentData.tournament && tournamentData.tournament.courses) || [];
+
+  if (selectedCourseId) {
+    const selectedCourse = courses.find(c => c.id === selectedCourseId);
+    if (selectedCourse) {
+      renderCourseScorecardView(container, selectedCourse);
+      return;
+    }
+    selectedCourseId = null;
+  }
 
   const isShortCourseCheck = (c) => {
     return c.isShortCourse === true ||
@@ -701,7 +1049,7 @@ function renderCoursesTab(container) {
     <div class="section-header">
       <div>
         <h2 class="section-title">Arcadia Cup Courses &amp; Venues</h2>
-        <p class="section-sub">Championship 18-hole courses and casual short courses featured across the trip.</p>
+        <p class="section-sub">Stats reflect each course&rsquo;s longest tee box (&ldquo;the tips&rdquo;). Tap any course to view its full scorecard.</p>
       </div>
     </div>
 
@@ -721,20 +1069,38 @@ function renderCoursesTab(container) {
   `;
 
   filteredCourses.forEach(c => {
-    const isShort = isShortCourseCheck(c);
-    const holes = c.holeCount || (isShort ? (/dozen/i.test(c.name) ? 12 : 10) : 18);
-    const par = c.par || (isShort ? (/dozen/i.test(c.name) ? 36 : 30) : 72);
-    const yardage = c.yardage ? `${c.yardage.toLocaleString()} yds` : (isShort ? '~1,500 yds' : '6,800 yds');
-    const ratingSlope = (c.rating && c.slope) ? `${c.rating.toFixed(1)} / ${c.slope}` : (isShort ? 'Par 3 Course' : '73.5 / 137');
+    const stats = getCourseSummaryStats(c);
+    const {
+      isShort,
+      holes,
+      par,
+      tipsTeeName,
+      tipsYards,
+      tipsRating,
+      tipsSlope,
+    } = stats;
+    const yardage = tipsYards > 0 ? `${tipsYards.toLocaleString()} yds` : '—';
+    const ratingSlope = (tipsRating > 0 && tipsSlope > 0)
+      ? `${tipsRating.toFixed(1)} / ${tipsSlope}`
+      : '—';
+    const encodedId = encodeURIComponent(c.id);
+    const locationStr = [c.city, c.state].filter(Boolean).join(', ');
+    const tipsLabel = tipsTeeName ? `The Tips (${escapeHtml(tipsTeeName)})` : 'The Tips';
 
     if (isShort) {
       html += `
-        <div class="course-card is-short-course">
+        <div class="course-card is-short-course is-clickable"
+             onclick="openCourseScorecard('${encodedId}')"
+             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openCourseScorecard('${encodedId}');}"
+             tabindex="0"
+             role="button"
+             aria-label="View scorecard for ${escapeHtml(c.name)}">
           <div>
             <div class="course-badge badge-short">
               ⛳ SHORT COURSE (${holes} HOLES) &bull; BIRDIE POT ONLY
             </div>
-            <h3 class="course-name" style="color: #f3e8ff;">${c.name}</h3>
+            <h3 class="course-name" style="color: #f3e8ff;">${escapeHtml(c.name)}</h3>
+            ${locationStr ? `<div class="course-meta-sub" style="color: #d8b4fe;">📍 ${escapeHtml(locationStr)} &bull; ${tipsLabel}</div>` : `<div class="course-meta-sub" style="color: #d8b4fe;">${tipsLabel}</div>`}
             <p class="course-desc">
               Casual big-group / foursome challenge. Excluded from 2-man match pairings and Stableford standings. All birdies count for the cash Birdie Pot ($2/birdie per golfer)!
             </p>
@@ -745,42 +1111,54 @@ function renderCoursesTab(container) {
               </div>
               <div class="course-stat-item">
                 <span class="course-stat-label">Par</span>
-                <span class="course-stat-val" style="color: #c084fc;">${par}</span>
+                <span class="course-stat-val" style="color: #c084fc;">${par !== null ? par : '—'}</span>
               </div>
               <div class="course-stat-item">
                 <span class="course-stat-label">Yardage</span>
                 <span class="course-stat-val" style="font-size: 0.92rem;">${yardage}</span>
               </div>
               <div class="course-stat-item">
-                <span class="course-stat-label">Type</span>
-                <span class="course-stat-val" style="font-size: 0.85rem; color: #a855f7;">Short</span>
+                <span class="course-stat-label">Rating/Slope</span>
+                <span class="course-stat-val" style="font-size: 0.82rem; color: #e9d5ff;">${ratingSlope}</span>
               </div>
             </div>
           </div>
-          <div class="course-notice-box short-notice">
-            💰 <strong>Birdie Pot Challenge:</strong> $1 to round pot, $1 to grand trip pot per birdie made. Casual 4-player groupings with no 2-man team match pressure.
+          <div>
+            <div class="course-notice-box short-notice">
+              💰 <strong>Birdie Pot Challenge:</strong> $1 to round pot, $1 to grand trip pot per birdie made. Casual 4-player groupings with no 2-man team match pressure.
+            </div>
+            <div class="course-card-cta short-cta">
+              <span>📋 View Course Scorecard &amp; Tees</span>
+              <span>&rarr;</span>
+            </div>
           </div>
         </div>
       `;
     } else {
       html += `
-        <div class="course-card">
+        <div class="course-card is-clickable"
+             onclick="openCourseScorecard('${encodedId}')"
+             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openCourseScorecard('${encodedId}');}"
+             tabindex="0"
+             role="button"
+             aria-label="View scorecard for ${escapeHtml(c.name)}">
           <div>
             <div class="course-badge badge-reg">
-              🏆 REGULATION (18 HOLES) &bull; CHAMPIONSHIP
+              🏆 REGULATION (${holes} HOLES) &bull; CHAMPIONSHIP
             </div>
-            <h3 class="course-name">${c.name}</h3>
+            <h3 class="course-name">${escapeHtml(c.name)}</h3>
+            ${locationStr ? `<div class="course-meta-sub">📍 ${escapeHtml(locationStr)} &bull; ${tipsLabel}</div>` : `<div class="course-meta-sub">${tipsLabel}</div>`}
             <p class="course-desc">
               Official Arcadia Cup tournament venue with 2-man team pairings and Net Stableford competition.
             </p>
             <div class="course-stats-grid">
               <div class="course-stat-item">
                 <span class="course-stat-label">Holes</span>
-                <span class="course-stat-val">18H</span>
+                <span class="course-stat-val">${holes}H</span>
               </div>
               <div class="course-stat-item">
                 <span class="course-stat-label">Par</span>
-                <span class="course-stat-val">${par}</span>
+                <span class="course-stat-val">${par !== null ? par : '—'}</span>
               </div>
               <div class="course-stat-item">
                 <span class="course-stat-label">Yardage</span>
@@ -792,8 +1170,14 @@ function renderCoursesTab(container) {
               </div>
             </div>
           </div>
-          <div class="course-notice-box reg-notice">
-            🏅 <strong>Tournament Play:</strong> 2-Man Best Ball Net Stableford. Points feed official Arcadia Cup leaderboards and captain draft seeding.
+          <div>
+            <div class="course-notice-box reg-notice">
+              🏅 <strong>Tournament Play:</strong> 2-Man Best Ball Net Stableford. Points feed official Arcadia Cup leaderboards and captain draft seeding.
+            </div>
+            <div class="course-card-cta">
+              <span>📋 View Course Scorecard &amp; Tees</span>
+              <span>&rarr;</span>
+            </div>
           </div>
         </div>
       `;

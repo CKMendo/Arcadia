@@ -6,6 +6,7 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 
 import 'package:arcadia/database/app_database.dart';
 import 'package:arcadia/shared/theme/app_colors.dart';
+import 'package:arcadia/features/courses/models/course_models.dart';
 import 'package:arcadia/features/courses/repository/course_repository.dart';
 import 'package:arcadia/features/players/repository/player_repository.dart';
 import 'package:arcadia/features/publish/services/website_publish_service.dart';
@@ -55,6 +56,96 @@ void main() {
 
       expect(result.publishedAt, isNotNull);
       expect(result.message, isNotEmpty);
+    });
+
+    test('WebsitePublishService exports longest tee box ("tips") and hole scorecard per course', () async {
+      await courseRepo.seedArcadiaBluffsTemplates();
+
+      // Custom course with shorter tee inserted BEFORE longer tips tee
+      await courseRepo.createCourse(
+        name: 'Custom Club',
+        city: 'Traverse City',
+        state: 'MI',
+        holeCount: 18,
+        pars: [4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 4, 3, 5, 4, 4, 5, 5, 4], // par 74
+        strokeIndexes: List.generate(18, (i) => i + 1),
+        tees: [
+          const TeeBoxInput(
+            name: 'Forward',
+            colorHex: '#E2E8F0',
+            courseRating: 69.2,
+            slopeRating: 124,
+            totalYardage: 5900,
+          ),
+          const TeeBoxInput(
+            name: 'Championship',
+            colorHex: '#1A1A1A',
+            courseRating: 74.6,
+            slopeRating: 144,
+            totalYardage: 7185,
+            holeYardages: {1: 425, 18: 445},
+          ),
+        ],
+      );
+
+      final courses = await courseRepo.getAllCourses();
+      final detailsList = <CourseDetails>[];
+      for (final c in courses) {
+        final d = await courseRepo.getCourseDetails(c.id);
+        if (d != null) detailsList.add(d);
+      }
+
+      final payload = WebsitePublishService.buildTournamentPayload(
+        tournament: null,
+        courses: courses,
+        courseDetails: detailsList,
+        players: const [],
+        sessions: const [],
+        schedule: const [],
+        now: DateTime.utc(2027, 6, 7),
+      );
+
+      final exportedCourses =
+          (payload['tournament']['courses'] as List).cast<Map<String, dynamic>>();
+      final bluffs =
+          exportedCourses.firstWhere((c) => (c['name'] as String).contains('The Bluffs'));
+      final south =
+          exportedCourses.firstWhere((c) => (c['name'] as String).contains('The South'));
+      final dozen =
+          exportedCourses.firstWhere((c) => (c['name'] as String).contains('The Dozen'));
+      final custom =
+          exportedCourses.firstWhere((c) => c['name'] == 'Custom Club');
+
+      expect(bluffs['yardage'], equals(7300));
+      expect(bluffs['rating'], equals(75.4));
+      expect(bluffs['slope'], equals(147));
+      expect(bluffs['par'], equals(72));
+      expect(bluffs['tipsTeeName'], equals('Black'));
+      expect((bluffs['holes'] as List).length, equals(18));
+      expect((bluffs['teeBoxes'] as List).first['holeYardages']['11'], equals(633));
+
+      expect(south['yardage'], equals(7412));
+      expect(south['rating'], equals(75.9));
+      expect(south['slope'], equals(141));
+      expect(south['par'], equals(72));
+      expect(south['yardage'], isNot(equals(bluffs['yardage'])));
+      expect(south['rating'], isNot(equals(bluffs['rating'])));
+      expect(south['slope'], isNot(equals(bluffs['slope'])));
+
+      expect(dozen['holeCount'], equals(12));
+      expect(dozen['par'], equals(42));
+      expect(dozen['yardage'], equals(3063));
+      expect(dozen['rating'], equals(62.0));
+      expect(dozen['slope'], equals(110));
+      expect(dozen['isShortCourse'], isTrue);
+      expect((dozen['holes'] as List).length, equals(12));
+
+      expect(custom['tipsTeeName'], equals('Championship'));
+      expect(custom['par'], equals(74));
+      expect(custom['yardage'], equals(7185));
+      expect(custom['rating'], equals(74.6));
+      expect(custom['slope'], equals(144));
+      expect((custom['teeBoxes'] as List).first['name'], equals('Championship'));
     });
 
     testWidgets('Manual website push button renders in AppBar', (tester) async {
